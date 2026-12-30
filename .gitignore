@@ -1,1 +1,16 @@
- 
+# Local settings and secrets. Copy .env.example to .env and fill it in.
+.env
+.env.*
+!.env.example
+
+# Telegram login sessions and local databases
+*.session
+*.session-journal
+*.db
+*.sqlite3
+
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/

@@ -1,85 +1,69 @@
 import React, { useState } from 'react';
-import { 
-  Box, 
-  Button, 
-  TextField, 
-  Grid, 
-  CircularProgress,
-  Alert
-} from '@mui/material';
+import { Box, Button, TextField, Grid, CircularProgress, Alert } from '@mui/material';
 import { Save as SaveIcon } from '@mui/icons-material';
-import { createContact, updateContact } from '../../services/apiService';
+import { createContact, reasonOf } from '../../services/apiService';
 
-export default function ContactForm({ 
-  initialData = {}, 
-  onSuccess, 
-  mode = 'create'
-}) {
+export default function ContactForm({ onSuccess }) {
   const [formData, setFormData] = useState({
-    telegram_id: initialData.telegram_id || '',
-    display_name: initialData.display_name || '',
-    username: initialData.username || '',
-    phone_number: initialData.phone_number || '',
-    first_name: initialData.first_name || '',
-    last_name: initialData.last_name || '',
-    additional_info: initialData.additional_info || ''
+    telegram_id: '',
+    display_name: '',
+    username: '',
+    phone_number: '',
+    first_name: '',
+    last_name: '',
+    additional_info: '',
   });
-  
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  
+
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
   };
-  
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
-    
+
     try {
-      if (mode === 'create') {
-        const response = await createContact(formData);
-        if (onSuccess) onSuccess(response.data);
-      } else {
-        const response = await updateContact(initialData.id, formData);
-        if (onSuccess) onSuccess(response.data);
-      }
+      const values = Object.fromEntries(Object.entries(formData).map(([k, v]) => [k, v.trim() || null]));
+      const response = await createContact({ ...values, telegram_id: Number(values.telegram_id) });
+      onSuccess(response.data);
     } catch (err) {
-      console.error('Error saving contact:', err);
-      if (err.response?.data?.detail) {
-        setError(err.response.data.detail);
-      } else {
-        setError('Failed to save contact. Please try again.');
-      }
+      setError(reasonOf(err, 'The contact could not be saved. Try again.'));
     } finally {
       setLoading(false);
     }
   };
-  
+
   return (
     <Box component="form" onSubmit={handleSubmit}>
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
       <Grid container spacing={2}>
-        {mode === 'create' && (
-          <Grid item xs={12} sm={6}>
-            <TextField
-              required
-              fullWidth
-              label="Telegram ID"
-              name="telegram_id"
-              value={formData.telegram_id}
-              onChange={handleChange}
-              disabled={loading || mode === 'edit'}
-            />
-          </Grid>
-        )}
-        
+        <Grid item xs={12} sm={6}>
+          <TextField
+            required
+            fullWidth
+            label="Telegram ID"
+            name="telegram_id"
+            value={formData.telegram_id}
+            onChange={handleChange}
+            disabled={loading}
+            inputProps={{ inputMode: 'numeric', pattern: '[0-9]+' }}
+            helperText="The number of the account, not the phone number"
+          />
+        </Grid>
+
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
@@ -90,7 +74,7 @@ export default function ContactForm({
             disabled={loading}
           />
         </Grid>
-        
+
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
@@ -101,7 +85,7 @@ export default function ContactForm({
             disabled={loading}
           />
         </Grid>
-        
+
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
@@ -112,7 +96,7 @@ export default function ContactForm({
             disabled={loading}
           />
         </Grid>
-        
+
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
@@ -123,7 +107,7 @@ export default function ContactForm({
             disabled={loading}
           />
         </Grid>
-        
+
         <Grid item xs={12} sm={6}>
           <TextField
             fullWidth
@@ -134,7 +118,7 @@ export default function ContactForm({
             disabled={loading}
           />
         </Grid>
-        
+
         <Grid item xs={12}>
           <TextField
             fullWidth
@@ -148,7 +132,7 @@ export default function ContactForm({
           />
         </Grid>
       </Grid>
-      
+
       <Box mt={3} display="flex" justifyContent="flex-end">
         <Button
           type="submit"
@@ -156,9 +140,9 @@ export default function ContactForm({
           startIcon={loading ? <CircularProgress size={20} /> : <SaveIcon />}
           disabled={loading}
         >
-          {loading ? 'Saving...' : mode === 'create' ? 'Create Contact' : 'Save Changes'}
+          {loading ? 'Saving...' : 'Create Contact'}
         </Button>
       </Box>
     </Box>
   );
-} 
+}

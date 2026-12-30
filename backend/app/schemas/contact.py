@@ -1,42 +1,33 @@
 from datetime import datetime
-from typing import Optional, Dict, Any, List
-from pydantic import BaseModel
+from typing import List, Optional
 
-# Shared properties
-class ContactBase(BaseModel):
-    display_name: Optional[str] = None
-    username: Optional[str] = None
-    phone_number: Optional[str] = None
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
-    additional_info: Optional[Dict[str, Any]] = None
+from pydantic import BaseModel, ConfigDict, Field
 
-# Properties to receive via API on creation
-class ContactCreate(ContactBase):
-    telegram_id: int
+from app.schemas.message import Message
 
-# Properties to receive via API on update
-class ContactUpdate(ContactBase):
-    pass
 
-# Database model properties
-class ContactInDBBase(ContactBase):
+class ContactUpdate(BaseModel):
+    display_name: Optional[str] = Field(None, max_length=255)
+    username: Optional[str] = Field(None, max_length=255)
+    phone_number: Optional[str] = Field(None, max_length=50)
+    first_name: Optional[str] = Field(None, max_length=255)
+    last_name: Optional[str] = Field(None, max_length=255)
+    additional_info: Optional[str] = None
+
+
+class ContactCreate(ContactUpdate):
+    telegram_id: int = Field(gt=0, lt=2**63)
+
+
+class Contact(ContactUpdate):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     telegram_id: int
     created_at: datetime
     updated_at: datetime
+    last_message_time: Optional[datetime] = None
 
-    class Config:
-        orm_mode = True
 
-# Properties returned to client
-class Contact(ContactInDBBase):
-    pass
-
-# Properties stored in DB
-class ContactInDB(ContactInDBBase):
-    pass
-
-# Contact with messages
 class ContactWithMessages(Contact):
-    messages: List["Message"] = [] 
+    messages: List[Message] = []

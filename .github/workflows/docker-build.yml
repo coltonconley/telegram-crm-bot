@@ -1,1 +1,29 @@
- 
+name: Docker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fill in .env the way the README says
+        run: |
+          cp .env.example .env
+          sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
+          sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
+      - run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: The app answers and lets the first person in
+        run: |
+          curl -fsS http://localhost:8000/api/v1/health
+          curl -fsS http://localhost:3000/messages | grep -q 'id="root"'
+          curl -fsS http://localhost:8000/api/v1/auth/register -H 'Content-Type: application/json' \
+            -d '{"email": "ci@example.com", "password": "only for this test"}' | grep -q access_token
+      - if: failure()
+        run: docker compose logs

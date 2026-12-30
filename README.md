@@ -1,115 +1,62 @@
-# Telegram CRM Bot
+# Telegram CRM
 
-A comprehensive CRM system built with FastAPI and React, integrated with Telegram for managing customer relationships.
+Your private Telegram conversations as a to-do list: who wrote, who still waits for an answer, and what each message is about. It runs on your own computer.
 
-## Features
+- **Sync** the private chats of the last 30 days through your own Telegram account. Groups, channels and bots are left alone.
+- **See who waits.** A message counts as answered when you replied to it, here or on your phone.
+- **Answer** from the page. It is sent from your Telegram account.
+- **Sort** messages into categories by hand. After ten of them you can train a small model that guesses the category of new ones. It runs on your computer.
+- **Categorize with AI**, if you want: one message at a time goes to OpenAI or Anthropic when you press the button. Nothing is sent there otherwise.
 
-- FastAPI backend with PostgreSQL database
-- React frontend with modern UI
-- Telegram bot integration
-- Machine learning capabilities
-- Docker containerization
-- Secure authentication and authorization
+Messages arrive when you press **Sync Telegram**. Nothing runs in the background.
 
-## Prerequisites
+## Start it
 
-- Docker and Docker Compose
-- Python 3.8+
-- Node.js 16+
-- Telegram API credentials
+You need [Docker](https://docs.docker.com/get-docker/), and an app id and hash from <https://my.telegram.org/apps>.
 
-## Quick Start
+1. Copy the settings: `cp .env.example .env`
+2. Fill in `SECRET_KEY`, `POSTGRES_PASSWORD`, `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` in `.env`. The file says how to make the first two.
+3. Start: `docker compose up --build`
+4. Open <http://localhost:3000>, create your account, and connect Telegram.
 
-1. Clone the repository:
-```bash
-git clone https://github.com/coltonconley/telegram-crm-bot.git
-cd telegram-crm-bot
-```
+The first person to open the page creates the account. After that registration is closed unless you set `ALLOW_REGISTRATION=true`.
 
-2. Copy the environment file and configure it:
-```bash
-cp .env.example .env
-```
+## Without Docker
 
-3. Set up your environment variables in `.env`:
-   - Get `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` from https://my.telegram.org/apps
-   - Get `TELEGRAM_BOT_TOKEN` from @BotFather on Telegram
-   - Generate `SECRET_KEY`: `openssl rand -hex 32`
-   - Generate `SESSION_ENCRYPTION_KEY`: Use Python's Fernet.generate_key()
-   - Set a secure `POSTGRES_PASSWORD`
-
-4. Start the application:
-```bash
-docker-compose up --build
-```
-
-The services will be available at:
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:8000
-- API Documentation: http://localhost:8000/docs
-
-## Project Structure
-
-```
-.
-├── backend/                # FastAPI application
-│   ├── app/               # Application code
-│   ├── alembic/           # Database migrations
-│   └── requirements.txt   # Python dependencies
-├── frontend/              # React application
-│   └── src/              # Source code
-├── ml_models/            # Machine learning models
-├── docker-compose.yml    # Docker composition
-└── README.md            # This file
-```
-
-## Development
-
-### Backend Development
+Python 3.10 or newer and Node 22. The data goes into `backend/app.db`.
 
 ```bash
 cd backend
-python -m venv venv
-source venv/bin/activate  # or `venv\Scripts\activate` on Windows
-pip install -r requirements.txt
-uvicorn main:app --reload
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.main:app --reload
 ```
-
-### Frontend Development
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm start
 ```
 
-## Testing
+## Your data
+
+- The Telegram session opens your whole account, so it is stored encrypted, with a key made from `SECRET_KEY`. If you change that key you have to connect Telegram again.
+- Everything listens on `localhost` only. If you want to reach it from elsewhere, put a proxy with HTTPS in front.
+- Settings has a button that disconnects Telegram and one that deletes your account with all its data. You can also end the session in Telegram under Settings, Devices.
+
+## Tests
 
 ```bash
-# Backend tests
-cd backend
-pytest
-
-# Frontend tests
-cd frontend
-npm test
+cd backend && .venv/bin/python -m pytest
 ```
 
-## Contributing
+```bash
+cd frontend && npm test
+```
 
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+After you change a model in `backend/app/models`, make a migration with `.venv/bin/alembic revision --autogenerate -m "what changed"`.
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Acknowledgments
-
-- FastAPI
-- React
-- Telethon
-- PostgreSQL 
+MIT, see [LICENSE](LICENSE).

@@ -1,18 +1,36 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  Box, Paper, Typography, Button, Grid, CircularProgress,
-  Alert, Divider, Table, TableBody, TableCell, TableHead,
-  TableRow, Chip, LinearProgress
+  Box,
+  Paper,
+  Typography,
+  Button,
+  Grid,
+  CircularProgress,
+  Alert,
+  Divider,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Chip,
+  LinearProgress,
 } from '@mui/material';
 import {
-  PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip,
-  BarChart, Bar, XAxis, YAxis, CartesianGrid
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+  Tooltip as RechartsTooltip,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
 } from 'recharts';
-import {
-  Refresh as RefreshIcon,
-  Psychology as PsychologyIcon,
-} from '@mui/icons-material';
-import { getMLStats, retrainModel } from '../../services/apiService';
+import { Refresh as RefreshIcon, Psychology as PsychologyIcon } from '@mui/icons-material';
+import { getMLStats, reasonOf, retrainModel } from '../../services/apiService';
 import { useAuth } from '../../contexts/AuthContext';
 
 // Colors for pie chart
@@ -24,13 +42,14 @@ export default function MLInsights() {
   const [error, setError] = useState('');
   const [trainingInProgress, setTrainingInProgress] = useState(false);
   const [trainingSuccess, setTrainingSuccess] = useState(false);
-  
+
+  const navigate = useNavigate();
   const { hasTelegramAuth } = useAuth();
 
   const fetchStats = async () => {
     setLoading(true);
     setError('');
-    
+
     try {
       const response = await getMLStats();
       setStats(response.data);
@@ -54,15 +73,14 @@ export default function MLInsights() {
     setTrainingInProgress(true);
     setTrainingSuccess(false);
     setError('');
-    
+
     try {
       await retrainModel();
       setTrainingSuccess(true);
       // Refresh stats after retraining
       fetchStats();
     } catch (err) {
-      console.error('Error retraining model:', err);
-      setError('Failed to retrain the ML model');
+      setError(reasonOf(err, 'Failed to retrain the ML model'));
     } finally {
       setTrainingInProgress(false);
     }
@@ -71,18 +89,18 @@ export default function MLInsights() {
   // Prepare chart data
   const prepareChartData = () => {
     if (!stats || !stats.category_distribution) return [];
-    
+
     return Object.entries(stats.category_distribution).map(([name, value]) => ({
       name,
-      value
+      value,
     }));
   };
 
   if (!hasTelegramAuth) {
     return (
       <Box mt={4}>
-        <Alert 
-          severity="warning" 
+        <Alert
+          severity="warning"
           action={
             <Button color="inherit" size="small" onClick={() => navigate('/telegram-auth')}>
               Connect
@@ -98,13 +116,8 @@ export default function MLInsights() {
   return (
     <Box>
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-        <Typography variant="h4">Machine Learning Insights</Typography>
-        <Button 
-          variant="outlined" 
-          startIcon={<RefreshIcon />}
-          onClick={fetchStats}
-          disabled={loading}
-        >
+        <Typography variant="h4">ML Insights</Typography>
+        <Button variant="outlined" startIcon={<RefreshIcon />} onClick={fetchStats} disabled={loading}>
           Refresh
         </Button>
       </Box>
@@ -136,9 +149,9 @@ export default function MLInsights() {
                 <Grid container spacing={2}>
                   <Grid item xs={6}>
                     <Typography variant="subtitle2">Model Exists</Typography>
-                    <Chip 
-                      label={stats.model_exists ? "Yes" : "No"} 
-                      color={stats.model_exists ? "success" : "error"} 
+                    <Chip
+                      label={stats.model_exists ? 'Yes' : 'No'}
+                      color={stats.model_exists ? 'success' : 'error'}
                       sx={{ mt: 1 }}
                     />
                   </Grid>
@@ -157,10 +170,7 @@ export default function MLInsights() {
                   <Grid item xs={6}>
                     <Typography variant="subtitle2">Last Trained</Typography>
                     <Typography variant="body2">
-                      {stats.last_trained 
-                        ? new Date(stats.last_trained).toLocaleString()
-                        : 'Never'
-                      }
+                      {stats.last_trained ? new Date(stats.last_trained).toLocaleString() : 'Never'}
                     </Typography>
                   </Grid>
                 </Grid>
@@ -176,17 +186,15 @@ export default function MLInsights() {
               >
                 {trainingInProgress ? 'Training...' : 'Retrain Model'}
               </Button>
-              {trainingInProgress && (
-                <LinearProgress sx={{ mt: 2 }} color="secondary" />
-              )}
+              {trainingInProgress && <LinearProgress sx={{ mt: 2 }} color="secondary" />}
               {stats.training_data_count === 0 && (
                 <Typography variant="body2" color="error" sx={{ mt: 2, textAlign: 'center' }}>
-                  No training data available
+                  Choose categories for your messages first. The model learns from them.
                 </Typography>
               )}
             </Paper>
           </Grid>
-          
+
           <Grid item xs={12} md={6}>
             <Paper sx={{ p: 3, height: '100%' }}>
               <Typography variant="h6" gutterBottom>
@@ -224,7 +232,7 @@ export default function MLInsights() {
               )}
             </Paper>
           </Grid>
-          
+
           <Grid item xs={12}>
             <Paper sx={{ p: 3 }}>
               <Typography variant="h6" gutterBottom>
@@ -240,10 +248,7 @@ export default function MLInsights() {
                 <>
                   <Box height={300} mb={3}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart
-                        data={prepareChartData()}
-                        margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-                      >
+                      <BarChart data={prepareChartData()} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" />
                         <XAxis dataKey="name" />
                         <YAxis />
@@ -252,7 +257,7 @@ export default function MLInsights() {
                       </BarChart>
                     </ResponsiveContainer>
                   </Box>
-                  
+
                   <Table size="small">
                     <TableHead>
                       <TableRow>
@@ -265,18 +270,22 @@ export default function MLInsights() {
                       {prepareChartData().map((category) => (
                         <TableRow key={category.name}>
                           <TableCell>
-                            <Chip 
-                              label={category.name} 
-                              size="small" 
-                              sx={{ 
-                                bgcolor: COLORS[prepareChartData().findIndex(c => c.name === category.name) % COLORS.length],
-                                color: 'white' 
-                              }} 
+                            <Chip
+                              label={category.name}
+                              size="small"
+                              sx={{
+                                bgcolor:
+                                  COLORS[
+                                    prepareChartData().findIndex((c) => c.name === category.name) %
+                                      COLORS.length
+                                  ],
+                                color: 'white',
+                              }}
                             />
                           </TableCell>
                           <TableCell align="right">{category.value}</TableCell>
                           <TableCell align="right">
-                            {(category.value / stats.training_data_count * 100).toFixed(1)}%
+                            {((category.value / stats.training_data_count) * 100).toFixed(1)}%
                           </TableCell>
                         </TableRow>
                       ))}
@@ -296,4 +305,4 @@ export default function MLInsights() {
       )}
     </Box>
   );
-} 
+}

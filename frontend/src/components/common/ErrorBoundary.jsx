@@ -28,13 +28,7 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <Box 
-          display="flex" 
-          justifyContent="center" 
-          alignItems="center" 
-          minHeight="80vh"
-          p={3}
-        >
+        <Box display="flex" justifyContent="center" alignItems="center" minHeight="80vh" p={3}>
           <Paper sx={{ p: 4, maxWidth: 600 }}>
             <Typography variant="h5" color="error" gutterBottom>
               Something went wrong!
@@ -56,19 +50,15 @@ class ErrorBoundary extends React.Component {
               </details>
             </Box>
             <Box display="flex" gap={2}>
-              <Button 
-                variant="contained" 
-                color="primary" 
-                startIcon={<RefreshIcon />} 
+              <Button
+                variant="contained"
+                color="primary"
+                startIcon={<RefreshIcon />}
                 onClick={this.handleReload}
               >
                 Reload Page
               </Button>
-              <Button 
-                variant="outlined" 
-                startIcon={<HomeIcon />} 
-                onClick={this.handleGoHome}
-              >
+              <Button variant="outlined" startIcon={<HomeIcon />} onClick={this.handleGoHome}>
                 Go to Dashboard
               </Button>
             </Box>
@@ -76,9 +66,9 @@ class ErrorBoundary extends React.Component {
         </Box>
       );
     }
-    
+
     return this.props.children;
   }
 }
 
-export default ErrorBoundary; 
+export default ErrorBoundary;

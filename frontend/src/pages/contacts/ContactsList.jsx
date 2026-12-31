@@ -1,18 +1,32 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Box, Paper, Typography, Table, TableBody, TableCell, TableContainer, 
-  TableHead, TableRow, TablePagination, Avatar, IconButton, 
-  CircularProgress, TextField, InputAdornment, Alert, Button,
-  Tooltip
+import {
+  Box,
+  Paper,
+  Typography,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TablePagination,
+  Avatar,
+  IconButton,
+  CircularProgress,
+  TextField,
+  InputAdornment,
+  Alert,
+  Button,
+  Tooltip,
 } from '@mui/material';
 import {
   Visibility as VisibilityIcon,
   Search as SearchIcon,
   Clear as ClearIcon,
-  PersonAdd as PersonAddIcon
+  PersonAdd as PersonAddIcon,
 } from '@mui/icons-material';
-import { getContacts } from '../../services/apiService';
+import { getContacts, totalOf } from '../../services/apiService';
 import { useAuth } from '../../contexts/AuthContext';
 
 export default function ContactsList() {
@@ -23,31 +37,31 @@ export default function ContactsList() {
   const [totalCount, setTotalCount] = useState(0);
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  
+
   const navigate = useNavigate();
   const { hasTelegramAuth } = useAuth();
 
-  const fetchContacts = async () => {
+  const fetchContacts = useCallback(async () => {
     setLoading(true);
     setError('');
-    
+
     try {
       const skip = page * rowsPerPage;
       const response = await getContacts({
         skip,
         limit: rowsPerPage,
-        search: searchTerm || undefined,
+        search: searchTerm,
       });
-      
+
       setContacts(response.data);
-      setTotalCount(parseInt(response.headers['x-total-count'] || '0', 10));
+      setTotalCount(totalOf(response));
     } catch (err) {
       console.error('Error fetching contacts:', err);
       setError('Failed to load contacts. Please try again later.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, rowsPerPage, searchTerm]);
 
   useEffect(() => {
     if (hasTelegramAuth) {
@@ -55,7 +69,7 @@ export default function ContactsList() {
     } else {
       setLoading(false);
     }
-  }, [page, rowsPerPage, searchTerm, hasTelegramAuth]);
+  }, [fetchContacts, hasTelegramAuth]);
 
   const handleChangePage = (event, newPage) => {
     setPage(newPage);
@@ -79,8 +93,8 @@ export default function ContactsList() {
   if (!hasTelegramAuth) {
     return (
       <Box mt={4}>
-        <Alert 
-          severity="warning" 
+        <Alert
+          severity="warning"
           action={
             <Button color="inherit" size="small" onClick={() => navigate('/telegram-auth')}>
               Connect
@@ -97,11 +111,7 @@ export default function ContactsList() {
     <Box>
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
         <Typography variant="h4">Contacts</Typography>
-        <Button 
-          variant="contained" 
-          startIcon={<PersonAddIcon />}
-          onClick={() => navigate('/contacts/new')}
-        >
+        <Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => navigate('/contacts/new')}>
           Add Contact
         </Button>
       </Box>
@@ -164,15 +174,14 @@ export default function ContactsList() {
                     <TableRow key={contact.id} hover>
                       <TableCell>
                         <Box display="flex" alignItems="center">
-                          <Avatar 
-                            sx={{ mr: 2 }}
-                            src={contact.photo_url}
-                          >
+                          <Avatar sx={{ mr: 2 }}>
                             {contact.display_name?.charAt(0) || contact.first_name?.charAt(0) || '?'}
                           </Avatar>
                           <Box>
                             <Typography variant="body1">
-                              {contact.display_name || `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unknown Name'}
+                              {contact.display_name ||
+                                `${contact.first_name || ''} ${contact.last_name || ''}`.trim() ||
+                                'Unknown Name'}
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
                               ID: {contact.telegram_id}
@@ -180,17 +189,12 @@ export default function ContactsList() {
                           </Box>
                         </Box>
                       </TableCell>
+                      <TableCell>{contact.username ? `@${contact.username}` : '-'}</TableCell>
+                      <TableCell>{contact.phone_number || '-'}</TableCell>
                       <TableCell>
-                        {contact.username ? `@${contact.username}` : '—'}
-                      </TableCell>
-                      <TableCell>
-                        {contact.phone_number || '—'}
-                      </TableCell>
-                      <TableCell>
-                        {contact.last_message_time 
-                          ? new Date(contact.last_message_time).toLocaleString() 
-                          : 'Never'
-                        }
+                        {contact.last_message_time
+                          ? new Date(contact.last_message_time).toLocaleString()
+                          : 'Never'}
                       </TableCell>
                       <TableCell align="right">
                         <Tooltip title="View Details">
@@ -204,7 +208,7 @@ export default function ContactsList() {
                 </TableBody>
               </Table>
             </TableContainer>
-            
+
             <TablePagination
               rowsPerPageOptions={[5, 10, 25, 50]}
               component="div"
@@ -219,4 +223,4 @@ export default function ContactsList() {
       </Paper>
     </Box>
   );
-} 
+}

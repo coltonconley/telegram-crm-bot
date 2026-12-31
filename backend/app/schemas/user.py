@@ -1,32 +1,28 @@
-from typing import Optional
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-# Shared properties
-class UserBase(BaseModel):
-    email: Optional[EmailStr] = None
-    is_active: Optional[bool] = True
-    is_superuser: bool = False
 
-# Properties to receive via API on creation
-class UserCreate(UserBase):
+class UserCreate(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=8)
 
-# Properties to receive via API on update
-class UserUpdate(UserBase):
-    password: Optional[str] = None
+    @field_validator("password")
+    @classmethod
+    def fits_bcrypt(cls, v: str) -> str:
+        if len(v.encode()) > 72:
+            raise ValueError("Use at most 72 characters.")
+        return v
 
-# Database model properties
-class UserInDBBase(UserBase):
-    id: Optional[int] = None
 
-    class Config:
-        orm_mode = True
+class User(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
-# Properties returned to client
-class User(UserInDBBase):
-    pass
+    id: int
+    email: str
+    is_active: bool
+    telegram_connected: bool
 
-# Properties stored in DB
-class UserInDB(UserInDBBase):
-    hashed_password: str 
+
+class UserSettings(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    auto_categorization: bool

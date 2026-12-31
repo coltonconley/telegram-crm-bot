@@ -1,6 +1,6 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
-import { getAuthToken, removeAuthToken } from '../services/authService';
-import { checkAuthStatus } from '../services/apiService';
+import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
+import { getAuthToken, setAuthToken, removeAuthToken } from '../services/authService';
+import { getCurrentUser } from '../services/apiService';
 
 const AuthContext = createContext();
 
@@ -10,48 +10,44 @@ export function useAuth() {
 
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [hasTelegramAuth, setHasTelegramAuth] = useState(false);
+
+  const refreshUser = useCallback(async () => {
+    const response = await getCurrentUser();
+    setCurrentUser(response.data);
+    return response.data;
+  }, []);
 
   useEffect(() => {
-    const verifyToken = async () => {
-      const token = getAuthToken();
-      
-      if (!token) {
-        setLoading(false);
-        return;
-      }
+    if (!getAuthToken()) {
+      setLoading(false);
+      return;
+    }
+    // A token that has expired is dropped by apiService. When only the server is away it is kept.
+    refreshUser()
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [refreshUser]);
 
-      try {
-        const response = await checkAuthStatus();
-        setCurrentUser(response.data);
-        setIsAuthenticated(true);
-        setHasTelegramAuth(!!response.data.telegram_session);
-      } catch (error) {
-        console.error("Auth verification failed:", error);
-        removeAuthToken();
-      } finally {
-        setLoading(false);
-      }
-    };
+  const signIn = async (token) => {
+    setAuthToken(token);
+    return refreshUser();
+  };
 
-    verifyToken();
-  }, []);
+  const signOut = () => {
+    removeAuthToken();
+    setCurrentUser(null);
+  };
 
   const value = {
     currentUser,
-    setCurrentUser,
-    isAuthenticated,
-    setIsAuthenticated,
+    isAuthenticated: !!currentUser,
+    hasTelegramAuth: !!currentUser?.telegram_connected,
     loading,
-    hasTelegramAuth,
-    setHasTelegramAuth,
+    refreshUser,
+    signIn,
+    signOut,
   };
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  );
-} 
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}

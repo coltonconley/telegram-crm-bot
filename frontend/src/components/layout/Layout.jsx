@@ -1,26 +1,37 @@
 import React, { useState } from 'react';
 import { Outlet, useNavigate, Link } from 'react-router-dom';
-import { 
-  AppBar, Toolbar, Typography, Box, Drawer, Divider, 
-  List, ListItem, ListItemIcon, ListItemText, IconButton,
-  Avatar, Menu, MenuItem, Tooltip
+import {
+  AppBar,
+  Toolbar,
+  Typography,
+  Box,
+  Drawer,
+  Divider,
+  List,
+  ListItem,
+  ListItemIcon,
+  ListItemText,
+  IconButton,
+  Avatar,
+  Menu,
+  MenuItem,
+  Tooltip,
 } from '@mui/material';
 import {
   Menu as MenuIcon,
   Dashboard as DashboardIcon,
-  Message as MessageIcon, 
+  Message as MessageIcon,
   People as PeopleIcon,
   Psychology as PsychologyIcon,
   Settings as SettingsIcon,
-  Logout as LogoutIcon
+  Logout as LogoutIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../contexts/AuthContext';
-import { removeAuthToken } from '../../services/authService';
 
 const drawerWidth = 240;
 
 export default function Layout() {
-  const { currentUser, setIsAuthenticated } = useAuth();
+  const { currentUser, signOut } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [anchorElUser, setAnchorElUser] = useState(null);
@@ -39,8 +50,7 @@ export default function Layout() {
 
   const handleLogout = () => {
     handleCloseUserMenu();
-    removeAuthToken();
-    setIsAuthenticated(false);
+    signOut();
     navigate('/login');
   };
 
@@ -96,7 +106,7 @@ export default function Layout() {
   );
 
   return (
-    <Box sx={{ display: 'flex' }}>
+    <Box sx={{ display: 'flex', width: '100%' }}>
       <AppBar
         position="fixed"
         sx={{
@@ -117,11 +127,11 @@ export default function Layout() {
           <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
             Telegram CRM
           </Typography>
-          
+
           <Box sx={{ flexGrow: 0 }}>
-            <Tooltip title="Open settings">
+            <Tooltip title="Account">
               <IconButton onClick={handleOpenUserMenu} sx={{ p: 0 }}>
-                <Avatar alt={currentUser?.email || 'User'} src="/static/images/avatar/2.jpg" />
+                <Avatar>{currentUser?.email?.charAt(0).toUpperCase()}</Avatar>
               </IconButton>
             </Tooltip>
             <Menu
@@ -156,12 +166,8 @@ export default function Layout() {
           </Box>
         </Toolbar>
       </AppBar>
-      
-      <Box
-        component="nav"
-        sx={{ width: { sm: drawerWidth }, flexShrink: { sm: 0 } }}
-        aria-label="mailbox folders"
-      >
+
+      <Box component="nav" sx={{ width: { sm: drawerWidth }, flexShrink: { sm: 0 } }} aria-label="main menu">
         <Drawer
           variant="temporary"
           open={mobileOpen}
@@ -185,18 +191,19 @@ export default function Layout() {
           {drawer}
         </Drawer>
       </Box>
-      
+
       <Box
         component="main"
-        sx={{ 
-          flexGrow: 1, 
-          p: 3, 
+        sx={{
+          flexGrow: 1,
+          p: 3,
+          minWidth: 0,
           width: { sm: `calc(100% - ${drawerWidth}px)` },
-          mt: '64px' 
+          mt: '64px',
         }}
       >
         <Outlet />
       </Box>
     </Box>
   );
-} 
+}

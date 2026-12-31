@@ -3,107 +3,74 @@ import { getAuthToken, removeAuthToken } from './authService';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1';
 
-// Create axios instance with default config
-const apiClient = axios.create({
-  baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+const apiClient = axios.create({ baseURL: API_URL });
+
+apiClient.interceptors.request.use((config) => {
+  const token = getAuthToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
 });
 
-// Add request interceptor to include auth token
-apiClient.interceptors.request.use(
-  (config) => {
-    const token = getAuthToken();
-    if (token) {
-      config.headers['Authorization'] = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
-// Add response interceptor to handle auth errors
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
-      // Auto logout if 401 response returned from api
+    // A 401 at the login page only means a wrong password.
+    if (error.response?.status === 401 && !error.config.url.startsWith('/auth/')) {
       removeAuthToken();
-      window.location.href = '/login';
+      if (window.location.pathname !== '/login') window.location.assign('/login');
     }
     return Promise.reject(error);
   }
 );
 
-// Auth API
-export const login = (email, password) => {
-  const formData = new FormData();
-  formData.append('username', email);
-  formData.append('password', password);
-  
-  return apiClient.post('/auth/login', formData, {
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-  });
+/** The reason the server gives, in words, or the fallback. */
+export const reasonOf = (error, fallback) => {
+  const detail = error.response?.data?.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail) && detail[0]?.msg) return `${detail[0].loc?.slice(-1)[0]}: ${detail[0].msg}`;
+  return error.response ? fallback : 'The server cannot be reached. Is the backend running?';
 };
 
-export const checkAuthStatus = () => apiClient.get('/users/me');
+export const totalOf = (response) => parseInt(response.headers['x-total-count'] || '0', 10);
 
-export const startTelegramAuth = (phone) => apiClient.post('/auth/telegram-auth', { phone });
+/** Leave out empty filters. The server would take them for values. */
+const filled = (params = {}) =>
+  Object.fromEntries(Object.entries(params).filter(([, value]) => value !== '' && value != null));
 
-export const confirmTelegramAuth = (authId, code) => {
-  return apiClient.post('/auth/telegram-auth-confirm', { auth_id: authId, code });
-};
+// Account
+export const getAuthStatus = () => apiClient.get('/auth/status');
+export const login = (email, password) =>
+  apiClient.post('/auth/login', new URLSearchParams({ username: email, password }));
+export const register = (email, password) => apiClient.post('/auth/register', { email, password });
+export const getCurrentUser = () => apiClient.get('/users/me');
+export const deleteAccount = () => apiClient.delete('/users/me');
+export const getUserSettings = () => apiClient.get('/users/me/settings');
+export const updateUserSettings = (settings) => apiClient.put('/users/me/settings', settings);
 
-// Messages API
-export const getMessages = (params) => apiClient.get('/messages', { params });
+// Telegram
+export const startTelegramAuth = (phone) => apiClient.post('/telegram/connect', { phone });
+export const confirmTelegramAuth = (authId, answer) =>
+  apiClient.post('/telegram/confirm', { auth_id: authId, ...answer });
+export const syncTelegram = () => apiClient.post('/telegram/sync');
+export const resetTelegramSession = () => apiClient.delete('/telegram/session');
 
-export const getUnrespondedMessages = (params) => apiClient.get('/messages/unresponded', { params });
-
+// Messages
+export const getMessages = (params) => apiClient.get('/messages', { params: filled(params) });
 export const getMessage = (id) => apiClient.get(`/messages/${id}`);
-
 export const updateMessage = (id, data) => apiClient.put(`/messages/${id}`, data);
+export const respondToMessage = (id, text) =>
+  apiClient.post(`/messages/${id}/respond`, { response_text: text });
+export const categorizeMessage = (id) => apiClient.post(`/messages/${id}/categorize`);
 
-export const respondToMessage = (id, responseText) => {
-  return apiClient.post(`/messages/${id}/respond`, { response_text: responseText });
-};
-
-// Contacts API
-export const getContacts = (params) => apiClient.get('/contacts', { params });
-
-export const getContact = (id) => apiClient.get(`/contacts/${id}`);
-
-export const getContactWithMessages = (id, params) => {
-  return apiClient.get(`/contacts/${id}/with-messages`, { params });
-};
-
+// Contacts
+export const getContacts = (params) => apiClient.get('/contacts', { params: filled(params) });
+export const getContactWithMessages = (id) => apiClient.get(`/contacts/${id}/with-messages`);
 export const updateContact = (id, data) => apiClient.put(`/contacts/${id}`, data);
-
 export const createContact = (data) => apiClient.post('/contacts', data);
 
-// ML API
-export const predictMessageCategory = (messageId) => {
-  return apiClient.post('/ml/predict', { message_id: messageId });
-};
-
-export const submitMLFeedback = (messageId, correctCategory) => {
-  return apiClient.post('/ml/feedback', { 
-    message_id: messageId, 
-    correct_category: correctCategory 
-  });
-};
-
+// Categories
+export const predictMessageCategory = (id) => apiClient.post('/ml/predict', { message_id: Number(id) });
+export const submitMLFeedback = (id, category) =>
+  apiClient.post('/ml/feedback', { message_id: Number(id), correct_category: category });
 export const getMLStats = () => apiClient.get('/ml/stats');
-
 export const retrainModel = () => apiClient.post('/ml/retrain');
-
-/**
- * Request AI categorization for a message
- * @param {number} messageId - ID of the message to categorize
- * @returns {Promise} - The API response
- */
-export async function categorizeMessage(messageId) {
-  return await axios.post(`${API_URL}/messages/${messageId}/categorize`);
-} 

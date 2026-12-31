@@ -1,218 +1,94 @@
-from typing import Any, List, Optional
-from datetime import datetime
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Path, Body, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
-from app.api import deps
+from app.api.deps import get_current_user, get_own_message
+from app.db.base import utcnow
+from app.db.session import get_db
+from app.services import ai_categorization, categories, telegram
 
 router = APIRouter()
 
+
 @router.get("", response_model=List[schemas.Message])
 def list_messages(
-    db: Session = Depends(deps.get_db),
-    skip: int = 0,
-    limit: int = 100,
+    response: Response,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=200),
     contact_id: Optional[int] = None,
     category: Optional[str] = None,
+    ai_category: Optional[str] = None,
     is_responded: Optional[bool] = None,
     search: Optional[str] = None,
-    current_user: models.User = Depends(deps.get_current_active_user),
-) -> Any:
-    """
-    Retrieve messages with optional filtering
-    """
-    messages = crud.message.get_multi_by_user(
-        db=db,
-        user_id=current_user.id,
-        skip=skip,
-        limit=limit,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    rows, total = crud.message.page(
+        db,
+        user.id,
+        skip,
+        limit,
+        search,
         contact_id=contact_id,
         category=category,
+        ai_category=ai_category,
         is_responded=is_responded,
-        search=search
     )
-    
-    # Get total count for pagination headers
-    total = crud.message.get_count_by_user(
-        db=db,
-        user_id=current_user.id,
-        contact_id=contact_id,
-        category=category,
-        is_responded=is_responded,
-        search=search
-    )
-    
-    # Return messages with pagination headers
-    return messages
+    response.headers["X-Total-Count"] = str(total)
+    return rows
 
-@router.get("/unresponded", response_model=List[schemas.Message])
-def list_unresponded_messages(
-    db: Session = Depends(deps.get_db),
-    skip: int = 0,
-    limit: int = 100,
-    current_user: models.User = Depends(deps.get_current_active_user),
-) -> Any:
-    """
-    Retrieve unresponded messages
-    """
-    messages = crud.message.get_multi_by_user(
-        db=db,
-        user_id=current_user.id,
-        skip=skip,
-        limit=limit,
-        is_responded=False
-    )
-    
-    # Get total count for pagination headers
-    total = crud.message.get_count_by_user(
-        db=db,
-        user_id=current_user.id,
-        is_responded=False
-    )
-    
-    # Return messages with pagination headers
-    return messages
 
 @router.get("/{message_id}", response_model=schemas.Message)
-def get_message(
-    *,
-    db: Session = Depends(deps.get_db),
-    message_id: int = Path(...),
-    current_user: models.User = Depends(deps.get_current_active_user),
-) -> Any:
-    """
-    Get message by ID
-    """
-    message = crud.message.get(db=db, id=message_id)
-    if not message:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Message not found"
-        )
-    if message.user_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
-        )
+def read_message(message: models.Message = Depends(get_own_message)):
     return message
+
 
 @router.put("/{message_id}", response_model=schemas.Message)
 def update_message(
-    *,
-    db: Session = Depends(deps.get_db),
-    message_id: int = Path(...),
-    message_in: schemas.MessageUpdate,
-    current_user: models.User = Depends(deps.get_current_active_user),
-) -> Any:
-    """
-    Update a message
-    """
-    message = crud.message.get(db=db, id=message_id)
-    if not message:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Message not found"
-        )
-    if message.user_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
-        )
-    message = crud.message.update(db=db, db_obj=message, obj_in=message_in)
-    return message
+    data: schemas.MessageUpdate,
+    message: models.Message = Depends(get_own_message),
+    db: Session = Depends(get_db),
+):
+    values = data.model_dump(exclude_unset=True)
+    category = values.pop("category", message.category) or None
+    if category != message.category:  # chosen by hand, so it is something to learn from
+        categories.learn(db, message, category) if category else categories.unlearn(db, message)
+    return crud.message.change(db, message, values)
+
 
 @router.post("/{message_id}/respond", response_model=schemas.Message)
-async def respond_to_message(
-    *,
-    db: Session = Depends(deps.get_db),
-    message_id: int = Path(...),
-    response_data: schemas.MessageResponse,
-    current_user: models.User = Depends(deps.get_current_active_user),
-) -> Any:
-    """
-    Respond to a message via Telegram
-    """
-    message = crud.message.get(db=db, id=message_id)
-    if not message:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Message not found"
-        )
-    if message.user_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
-        )
-    
-    # Check if user has Telegram session
-    if not current_user.telegram_session:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Telegram session not setup. Please connect your Telegram account."
-        )
-    
-    # Send response via Telegram
+async def respond(
+    data: schemas.MessageReply,
+    message: models.Message = Depends(get_own_message),
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Send an answer through the user's own Telegram account."""
     try:
-        from app.services.telegram_client import send_message
-        await send_message(
-            user_session=current_user.telegram_session,
-            contact_id=message.contact.telegram_id,
-            text=response_data.response_text
-        )
-        
-        # Update message in database
-        message = crud.message.mark_as_responded(
-            db=db, message=message, response_text=response_data.response_text
-        )
-        
-        return message
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to send message: {str(e)}"
-        )
+        await telegram.send(user, message.contact, data.response_text, message.telegram_message_id)
+    except telegram.Problem as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    return crud.message.answered(db, message, data.response_text)
+
 
 @router.post("/{message_id}/categorize", response_model=schemas.Message)
-async def categorize_message(
-    *,
-    db: Session = Depends(deps.get_db),
-    message_id: int = Path(...),
-    current_user: models.User = Depends(deps.get_current_active_user),
-) -> Any:
-    """
-    Categorize a message using AI
-    """
-    message = crud.message.get(db=db, id=message_id)
-    if not message:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Message not found"
-        )
-    if message.user_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
-        )
-    
+async def categorize(message: models.Message = Depends(get_own_message), db: Session = Depends(get_db)):
+    """Send the text of this one message to the chosen AI provider and keep its verdict."""
     try:
-        from app.services.ai_categorization import ai_categorization
-        categorization = await ai_categorization.categorize_message(message.message_text)
-        
-        # Update message with categorization
-        message.ai_category = categorization["category"]
-        message.ai_confidence = categorization["confidence"]
-        message.ai_reasoning = categorization["reasoning"]
-        message.ai_categorized_at = datetime.now()
-        
-        db.add(message)
-        db.commit()
-        db.refresh(message)
-        
-        return message
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to categorize message: {str(e)}"
-        ) 
+        verdict = await ai_categorization.categorize(message.message_text or "")
+    except ai_categorization.NotConfigured as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
+    except ai_categorization.Failed as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    return crud.message.change(
+        db,
+        message,
+        {
+            "ai_category": verdict.category,
+            "ai_confidence": verdict.confidence,
+            "ai_reasoning": verdict.reasoning,
+            "ai_categorized_at": utcnow(),
+        },
+    )

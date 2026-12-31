@@ -1,49 +1,38 @@
 from datetime import datetime
-from typing import Optional, Dict, Any
-from pydantic import BaseModel
+from typing import Literal, Optional
 
-# Shared properties
-class MessageBase(BaseModel):
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class MessageUpdate(BaseModel):
+    category: Optional[str] = Field(None, max_length=50)
+    priority: Literal["Low", "Medium", "High", "Urgent"] = "Medium"
+    action_notes: Optional[str] = None
+    is_read: bool = False
+    is_responded: bool = False
+
+
+class MessageReply(BaseModel):
+    response_text: str = Field(min_length=1, max_length=4096)  # the limit of Telegram
+
+
+class Message(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    contact_id: int
+    contact_name: str
+    telegram_message_id: int
     message_text: Optional[str] = None
+    media_info: Optional[str] = None
+    timestamp: datetime
+    is_read: bool
+    is_responded: bool
+    response_text: Optional[str] = None
+    response_timestamp: Optional[datetime] = None
     category: Optional[str] = None
-    priority: Optional[int] = 0
-    scheduled_call_time: Optional[datetime] = None
+    priority: str
     action_notes: Optional[str] = None
     ai_category: Optional[str] = None
     ai_confidence: Optional[float] = None
     ai_reasoning: Optional[str] = None
-
-# Properties to receive via API on creation
-class MessageCreate(MessageBase):
-    telegram_message_id: int
-    chat_id: int
-    sender_id: int
-    timestamp: datetime
-    media_info: Optional[Dict[str, Any]] = None
-
-# Properties to receive via API on update
-class MessageUpdate(MessageBase):
-    is_read: Optional[bool] = None
-    is_responded: Optional[bool] = None
-
-# Database model properties
-class MessageInDBBase(MessageBase):
-    id: int
-    telegram_message_id: int
-    chat_id: int
-    sender_id: int
-    timestamp: datetime
-    is_read: bool
-    is_responded: bool
-    media_info: Optional[Dict[str, Any]] = None
-
-    class Config:
-        orm_mode = True
-
-# Properties returned to client
-class Message(MessageInDBBase):
-    pass
-
-# Properties stored in DB
-class MessageInDB(MessageInDBBase):
-    pass 

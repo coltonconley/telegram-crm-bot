@@ -1,26 +1,38 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Box, Button, TextField, Typography, Paper, Container, 
-  Alert, Stepper, Step, StepLabel, CircularProgress 
+import {
+  Box,
+  Button,
+  TextField,
+  Typography,
+  Paper,
+  Container,
+  Alert,
+  Stepper,
+  Step,
+  StepLabel,
+  CircularProgress,
 } from '@mui/material';
 import { Formik, Form, Field } from 'formik';
 import * as Yup from 'yup';
-import { startTelegramAuth, confirmTelegramAuth } from '../../services/apiService';
+import { startTelegramAuth, confirmTelegramAuth, reasonOf } from '../../services/apiService';
 import { useAuth } from '../../contexts/AuthContext';
 
-const phoneRegExp = /^(\+?\d{0,4})?\s?-?\s?(\(?\d{3}\)?)\s?-?\s?(\(?\d{3}\)?)\s?-?\s?(\(?\d{4}\)?)?$/;
+// Numbers have between 7 and 15 digits, written in many ways.
+const phoneRegExp = /^\+(?:[\s().-]*\d){7,15}\s*$/;
 
 const PhoneSchema = Yup.object().shape({
   phone: Yup.string()
-    .matches(phoneRegExp, 'Phone number is not valid')
+    .matches(phoneRegExp, 'Start with + and the country code')
     .required('Phone number is required'),
 });
 
+const PasswordSchema = Yup.object().shape({
+  password: Yup.string().required('Password is required'),
+});
+
 const CodeSchema = Yup.object().shape({
-  code: Yup.string()
-    .matches(/^\d+$/, 'Code must contain only digits')
-    .required('Code is required'),
+  code: Yup.string().matches(/^\d+$/, 'Code must contain only digits').required('Code is required'),
 });
 
 const steps = ['Enter Phone Number', 'Enter Verification Code'];
@@ -31,25 +43,19 @@ export default function TelegramAuth() {
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
-  const { setHasTelegramAuth } = useAuth();
+  const { hasTelegramAuth, refreshUser } = useAuth();
+  const [needsPassword, setNeedsPassword] = useState(false);
 
   const handlePhoneSubmit = async (values) => {
     setError('');
     setIsSubmitting(true);
-    
+
     try {
       const response = await startTelegramAuth(values.phone);
       setAuthId(response.data.auth_id);
       setActiveStep(1);
     } catch (err) {
-      console.error('Telegram auth error:', err);
-      let errorMessage = 'Failed to start Telegram authentication';
-      
-      if (err.response?.data?.detail) {
-        errorMessage = err.response.data.detail;
-      }
-      
-      setError(errorMessage);
+      setError(reasonOf(err, 'Failed to start Telegram authentication'));
     } finally {
       setIsSubmitting(false);
     }
@@ -58,20 +64,20 @@ export default function TelegramAuth() {
   const handleCodeSubmit = async (values) => {
     setError('');
     setIsSubmitting(true);
-    
+
     try {
-      await confirmTelegramAuth(authId, values.code);
-      setHasTelegramAuth(true);
+      const response = await confirmTelegramAuth(
+        authId,
+        needsPassword ? { password: values.password } : { code: values.code }
+      );
+      if (response.data.status === 'password_needed') {
+        setNeedsPassword(true);
+        return;
+      }
+      await refreshUser();
       navigate('/');
     } catch (err) {
-      console.error('Telegram code verification error:', err);
-      let errorMessage = 'Failed to verify the code';
-      
-      if (err.response?.data?.detail) {
-        errorMessage = err.response.data.detail;
-      }
-      
-      setError(errorMessage);
+      setError(reasonOf(err, 'Failed to verify the code'));
     } finally {
       setIsSubmitting(false);
     }
@@ -87,7 +93,7 @@ export default function TelegramAuth() {
           alignItems: 'center',
         }}
       >
-        <Paper 
+        <Paper
           elevation={3}
           sx={{
             p: 4,
@@ -100,7 +106,7 @@ export default function TelegramAuth() {
           <Typography component="h1" variant="h5" gutterBottom>
             Telegram Authentication
           </Typography>
-          
+
           <Stepper activeStep={activeStep} sx={{ width: '100%', mb: 4, mt: 2 }}>
             {steps.map((label) => (
               <Step key={label}>
@@ -108,13 +114,13 @@ export default function TelegramAuth() {
               </Step>
             ))}
           </Stepper>
-          
+
           {error && (
             <Alert severity="error" sx={{ width: '100%', mb: 2 }}>
               {error}
             </Alert>
           )}
-          
+
           {activeStep === 0 ? (
             <>
               <Typography variant="body1" gutterBottom align="center">
@@ -156,26 +162,46 @@ export default function TelegramAuth() {
           ) : (
             <>
               <Typography variant="body1" gutterBottom align="center">
-                Please enter the verification code sent to your Telegram account.
+                {needsPassword
+                  ? 'Your account uses two-step verification. Enter the password you chose for it in Telegram.'
+                  : 'Enter the code Telegram just sent to your Telegram app.'}
               </Typography>
               <Formik
-                initialValues={{ code: '' }}
-                validationSchema={CodeSchema}
+                key={needsPassword ? 'password' : 'code'}
+                initialValues={{ code: '', password: '' }}
+                validationSchema={needsPassword ? PasswordSchema : CodeSchema}
                 onSubmit={handleCodeSubmit}
               >
                 {({ errors, touched }) => (
                   <Form style={{ width: '100%' }}>
-                    <Field
-                      as={TextField}
-                      margin="normal"
-                      fullWidth
-                      id="code"
-                      label="Verification Code"
-                      name="code"
-                      autoFocus
-                      error={touched.code && Boolean(errors.code)}
-                      helperText={touched.code && errors.code}
-                    />
+                    {needsPassword ? (
+                      <Field
+                        as={TextField}
+                        margin="normal"
+                        fullWidth
+                        id="password"
+                        label="Two-step verification password"
+                        name="password"
+                        type="password"
+                        autoComplete="off"
+                        autoFocus
+                        error={touched.password && Boolean(errors.password)}
+                        helperText={touched.password && errors.password}
+                      />
+                    ) : (
+                      <Field
+                        as={TextField}
+                        margin="normal"
+                        fullWidth
+                        id="code"
+                        label="Verification Code"
+                        name="code"
+                        autoComplete="one-time-code"
+                        autoFocus
+                        error={touched.code && Boolean(errors.code)}
+                        helperText={touched.code && errors.code}
+                      />
+                    )}
                     <Button
                       type="submit"
                       fullWidth
@@ -183,13 +209,17 @@ export default function TelegramAuth() {
                       sx={{ mt: 3, mb: 2 }}
                       disabled={isSubmitting}
                     >
-                      {isSubmitting ? <CircularProgress size={24} /> : 'Verify Code'}
+                      {isSubmitting ? <CircularProgress size={24} /> : 'Connect'}
                     </Button>
                     <Button
                       type="button"
                       fullWidth
                       variant="outlined"
-                      onClick={() => setActiveStep(0)}
+                      onClick={() => {
+                        setActiveStep(0);
+                        setNeedsPassword(false);
+                        setError('');
+                      }}
                       disabled={isSubmitting}
                     >
                       Back
@@ -199,8 +229,11 @@ export default function TelegramAuth() {
               </Formik>
             </>
           )}
+          <Button onClick={() => navigate('/')} disabled={isSubmitting}>
+            {hasTelegramAuth ? 'Keep the current connection' : 'Do this later'}
+          </Button>
         </Paper>
       </Box>
     </Container>
   );
-} 
+}

@@ -1,29 +1,52 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Boolean, Text, Float
-from sqlalchemy.sql import func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Column,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import relationship
 
-from app.db.base_class import Base
+from app.db.base import Base, UTCDateTime, utcnow
+
 
 class Message(Base):
+    """One message somebody sent to the user. Answers are kept on the message they answer."""
+
     __tablename__ = "messages"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    telegram_message_id = Column(Integer, index=True)
-    contact_id = Column(Integer, ForeignKey("contacts.id"))
-    user_id = Column(Integer, ForeignKey("users.id"))
+    __table_args__ = (
+        UniqueConstraint("contact_id", "telegram_message_id"),
+        Index("ix_messages_user_id_timestamp", "user_id", "timestamp"),
+        Index("ix_messages_user_id_is_responded", "user_id", "is_responded"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    contact_id = Column(ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False)
+    telegram_message_id = Column(BigInteger, nullable=False)
     message_text = Column(Text)
-    is_from_user = Column(Boolean, default=False)  # From CRM user to contact
-    is_responded = Column(Boolean, default=False)  # Has been responded to
-    timestamp = Column(DateTime(timezone=True))
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    response_text = Column(Text, nullable=True)
-    response_timestamp = Column(DateTime(timezone=True), nullable=True)
-    category = Column(String, nullable=True)  # For ML classification
-    ai_category = Column(String, nullable=True)
-    ai_confidence = Column(Float, nullable=True)
-    ai_reasoning = Column(Text, nullable=True)
-    ai_categorized_at = Column(DateTime(timezone=True), nullable=True)
-    
-    # Relationships
+    media_info = Column(String(255))
+    timestamp = Column(UTCDateTime, nullable=False)
+    created_at = Column(UTCDateTime, default=utcnow, nullable=False)
+    is_read = Column(Boolean, default=False, nullable=False)
+    is_responded = Column(Boolean, default=False, nullable=False)
+    response_text = Column(Text)
+    response_timestamp = Column(UTCDateTime)
+    category = Column(String(50))
+    priority = Column(String(10), default="Medium", nullable=False)
+    action_notes = Column(Text)
+    ai_category = Column(String(50))
+    ai_confidence = Column(Float)
+    ai_reasoning = Column(Text)
+    ai_categorized_at = Column(UTCDateTime)
+
     contact = relationship("Contact", back_populates="messages")
-    user = relationship("User") 
+
+    @property
+    def contact_name(self) -> str:
+        return self.contact.name

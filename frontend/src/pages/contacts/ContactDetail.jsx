@@ -1,19 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { 
-  Box, Paper, Typography, Divider, Button, TextField, 
-  Grid, Avatar, CircularProgress, Alert, IconButton,
-  List, ListItem, ListItemText, Tabs, Tab, Chip
+import {
+  Box,
+  Paper,
+  Typography,
+  Divider,
+  Button,
+  TextField,
+  Grid,
+  Avatar,
+  CircularProgress,
+  Alert,
+  IconButton,
+  List,
+  ListItem,
+  ListItemText,
+  Tabs,
+  Tab,
+  Chip,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
   Edit as EditIcon,
   Save as SaveIcon,
-  Phone as PhoneIcon,
-  Message as MessageIcon
+  Message as MessageIcon,
 } from '@mui/icons-material';
-import { getContactWithMessages, updateContact } from '../../services/apiService';
+import { getContactWithMessages, reasonOf, updateContact } from '../../services/apiService';
 import { useAuth } from '../../contexts/AuthContext';
+
+const editable = (contact) => ({
+  display_name: contact.display_name || '',
+  phone_number: contact.phone_number || '',
+  additional_info: contact.additional_info || '',
+});
 
 function TabPanel({ children, value, index }) {
   return (
@@ -32,7 +51,7 @@ export default function ContactDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { hasTelegramAuth } = useAuth();
-  
+
   const [contact, setContact] = useState(null);
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,24 +61,20 @@ export default function ContactDetail() {
   const [editData, setEditData] = useState({
     display_name: '',
     phone_number: '',
-    additional_info: ''
+    additional_info: '',
   });
-  
+
   useEffect(() => {
     const fetchContactData = async () => {
       setLoading(true);
       setError('');
-      
+
       try {
         const response = await getContactWithMessages(id);
         setContact(response.data);
         setMessages(response.data.messages || []);
-        
-        setEditData({
-          display_name: response.data.display_name || '',
-          phone_number: response.data.phone_number || '',
-          additional_info: response.data.additional_info || ''
-        });
+
+        setEditData(editable(response.data));
       } catch (err) {
         console.error('Error fetching contact:', err);
         setError('Failed to load contact details');
@@ -67,45 +82,44 @@ export default function ContactDetail() {
         setLoading(false);
       }
     };
-    
+
     if (hasTelegramAuth) {
       fetchContactData();
     } else {
       setLoading(false);
     }
   }, [id, hasTelegramAuth]);
-  
+
   const handleTabChange = (event, newValue) => {
     setTabValue(newValue);
   };
-  
+
   const handleEditChange = (e) => {
     const { name, value } = e.target;
-    setEditData(prev => ({
+    setEditData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
   };
-  
+
   const handleSaveChanges = async () => {
     try {
       const response = await updateContact(id, editData);
-      setContact(prev => ({
+      setContact((prev) => ({
         ...prev,
-        ...response.data
+        ...response.data,
       }));
       setEditMode(false);
     } catch (err) {
-      console.error('Error updating contact:', err);
-      setError('Failed to update contact details');
+      setError(reasonOf(err, 'Failed to update contact details'));
     }
   };
-  
+
   if (!hasTelegramAuth) {
     return (
       <Box mt={4}>
-        <Alert 
-          severity="warning" 
+        <Alert
+          severity="warning"
           action={
             <Button color="inherit" size="small" onClick={() => navigate('/telegram-auth')}>
               Connect
@@ -117,7 +131,7 @@ export default function ContactDetail() {
       </Box>
     );
   }
-  
+
   return (
     <Box>
       <Box display="flex" alignItems="center" mb={3}>
@@ -126,13 +140,13 @@ export default function ContactDetail() {
         </IconButton>
         <Typography variant="h4">Contact Details</Typography>
       </Box>
-      
+
       {error && (
         <Alert severity="error" sx={{ mb: 3 }}>
           {error}
         </Alert>
       )}
-      
+
       {loading ? (
         <Box display="flex" justifyContent="center" p={4}>
           <CircularProgress />
@@ -142,17 +156,16 @@ export default function ContactDetail() {
           <Paper sx={{ p: 3, mb: 3 }}>
             <Grid container spacing={3}>
               <Grid item xs={12} md={2} display="flex" justifyContent="center">
-                <Avatar 
-                  sx={{ width: 100, height: 100 }}
-                  src={contact.photo_url}
-                >
+                <Avatar sx={{ width: 100, height: 100 }}>
                   {contact.display_name?.charAt(0) || contact.first_name?.charAt(0) || '?'}
                 </Avatar>
               </Grid>
               <Grid item xs={12} md={10}>
                 <Box display="flex" justifyContent="space-between" alignItems="flex-start">
                   <Typography variant="h5">
-                    {contact.display_name || `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unknown Name'}
+                    {contact.display_name ||
+                      `${contact.first_name || ''} ${contact.last_name || ''}`.trim() ||
+                      'Unknown Name'}
                   </Typography>
                   {contact.username && (
                     <Typography variant="body1" color="text.secondary">
@@ -176,7 +189,10 @@ export default function ContactDetail() {
                     <Button
                       variant="outlined"
                       color="error"
-                      onClick={() => setEditMode(false)}
+                      onClick={() => {
+                        setEditData(editable(contact));
+                        setEditMode(false);
+                      }}
                     >
                       Cancel
                     </Button>
@@ -185,9 +201,9 @@ export default function ContactDetail() {
               </Grid>
             </Grid>
           </Paper>
-          
+
           <Divider />
-          
+
           <Tabs
             value={tabValue}
             onChange={handleTabChange}
@@ -198,7 +214,7 @@ export default function ContactDetail() {
             <Tab label="Details" />
             <Tab label="Messages" />
           </Tabs>
-          
+
           <TabPanel value={tabValue} index={0}>
             <Paper sx={{ p: 3 }}>
               {editMode ? (
@@ -239,47 +255,39 @@ export default function ContactDetail() {
                     <Typography variant="subtitle2" gutterBottom>
                       Display Name
                     </Typography>
-                    <Typography variant="body1">
-                      {contact.display_name || '—'}
-                    </Typography>
+                    <Typography variant="body1">{contact.display_name || '-'}</Typography>
                   </Grid>
                   <Grid item xs={12} sm={6}>
                     <Typography variant="subtitle2" gutterBottom>
                       Phone Number
                     </Typography>
-                    <Typography variant="body1">
-                      {contact.phone_number || '—'}
-                    </Typography>
+                    <Typography variant="body1">{contact.phone_number || '-'}</Typography>
                   </Grid>
                   <Grid item xs={12} sm={6}>
                     <Typography variant="subtitle2" gutterBottom>
                       First Name
                     </Typography>
-                    <Typography variant="body1">
-                      {contact.first_name || '—'}
-                    </Typography>
+                    <Typography variant="body1">{contact.first_name || '-'}</Typography>
                   </Grid>
                   <Grid item xs={12} sm={6}>
                     <Typography variant="subtitle2" gutterBottom>
                       Last Name
                     </Typography>
-                    <Typography variant="body1">
-                      {contact.last_name || '—'}
-                    </Typography>
+                    <Typography variant="body1">{contact.last_name || '-'}</Typography>
                   </Grid>
                   <Grid item xs={12}>
                     <Typography variant="subtitle2" gutterBottom>
                       Additional Information
                     </Typography>
                     <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>
-                      {contact.additional_info || '—'}
+                      {contact.additional_info || '-'}
                     </Typography>
                   </Grid>
                 </Grid>
               )}
             </Paper>
           </TabPanel>
-          
+
           <TabPanel value={tabValue} index={1}>
             <Paper>
               {messages.length === 0 ? (
@@ -287,8 +295,8 @@ export default function ContactDetail() {
                   <Typography variant="body1" color="text.secondary">
                     No messages found for this contact
                   </Typography>
-                  <Button 
-                    variant="contained" 
+                  <Button
+                    variant="contained"
                     startIcon={<MessageIcon />}
                     sx={{ mt: 2 }}
                     onClick={() => navigate('/messages')}
@@ -298,14 +306,14 @@ export default function ContactDetail() {
                 </Box>
               ) : (
                 <List>
-                  {messages.map(message => (
+                  {messages.map((message) => (
                     <React.Fragment key={message.id}>
-                      <ListItem 
+                      <ListItem
                         alignItems="flex-start"
                         button
                         onClick={() => navigate(`/messages/${message.id}`)}
-                        sx={{ 
-                          bgcolor: message.is_read ? 'transparent' : 'rgba(0, 136, 204, 0.1)'
+                        sx={{
+                          bgcolor: message.is_read ? 'transparent' : 'rgba(0, 136, 204, 0.1)',
                         }}
                       >
                         <ListItemText
@@ -315,11 +323,7 @@ export default function ContactDetail() {
                                 {new Date(message.timestamp).toLocaleString()}
                               </Typography>
                               {message.category && (
-                                <Chip
-                                  label={message.category}
-                                  size="small"
-                                  color="primary"
-                                />
+                                <Chip label={message.category} size="small" color="primary" />
                               )}
                             </Box>
                           }
@@ -333,11 +337,7 @@ export default function ContactDetail() {
                               >
                                 {message.message_text || 'No text content'}
                               </Typography>
-                              <Typography
-                                component="span"
-                                variant="body2"
-                                color="text.secondary"
-                              >
+                              <Typography component="span" variant="body2" color="text.secondary">
                                 {message.is_responded ? 'Responded' : 'Not responded yet'}
                               </Typography>
                             </React.Fragment>
@@ -357,15 +357,11 @@ export default function ContactDetail() {
           <Typography variant="body1" color="text.secondary">
             Contact not found
           </Typography>
-          <Button 
-            variant="contained" 
-            onClick={() => navigate('/contacts')}
-            sx={{ mt: 2 }}
-          >
+          <Button variant="contained" onClick={() => navigate('/contacts')} sx={{ mt: 2 }}>
             Back to Contacts
           </Button>
         </Box>
       )}
     </Box>
   );
-} 
+}

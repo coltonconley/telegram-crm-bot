@@ -1,115 +1,57 @@
-from typing import Any, List
-from fastapi import APIRouter, Depends, HTTPException
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.db.database import get_db
-from app.schemas.contact import Contact, ContactCreate, ContactUpdate, ContactWithMessages
-from app.schemas.message import Message
-from app.services.contact_service import (
-    get_contacts,
-    get_contact_by_id,
-    create_contact,
-    update_contact,
-    get_contact_messages,
-)
-from app.services.user_service import get_current_user
-from app.schemas.user import User
+from app import crud, models, schemas
+from app.api.deps import get_current_user, get_own_contact
+from app.db.session import get_db
 
 router = APIRouter()
 
-@router.get("/", response_model=List[Contact])
-def read_contacts(
-    db: Session = Depends(get_db),
-    skip: int = 0,
-    limit: int = 100,
-    current_user: User = Depends(get_current_user),
-) -> Any:
-    """
-    Retrieve all contacts.
-    """
-    contacts = get_contacts(db, skip=skip, limit=limit)
-    return contacts
 
-@router.post("/", response_model=Contact)
-def create_new_contact(
-    contact_in: ContactCreate,
+@router.get("", response_model=List[schemas.Contact])
+def list_contacts(
+    response: Response,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=200),
+    search: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> Any:
-    """
-    Create a new contact.
-    """
-    contact = create_contact(db, contact_in=contact_in)
+    user: models.User = Depends(get_current_user),
+):
+    rows, total = crud.contact.page(db, user.id, skip, limit, search)
+    response.headers["X-Total-Count"] = str(total)
+    return rows
+
+
+@router.post("", response_model=schemas.Contact, status_code=status.HTTP_201_CREATED)
+def create_contact(
+    data: schemas.ContactCreate, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)
+):
+    if crud.contact.by_telegram_id(db, user.id, data.telegram_id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "You already have a contact with this Telegram ID.")
+    return crud.contact.create(db, user.id, data.model_dump())
+
+
+@router.get("/{contact_id}", response_model=schemas.Contact)
+def read_contact(contact: models.Contact = Depends(get_own_contact)):
     return contact
 
-@router.get("/{contact_id}", response_model=Contact)
-def read_contact_by_id(
-    contact_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> Any:
-    """
-    Retrieve a specific contact by ID.
-    """
-    contact = get_contact_by_id(db, contact_id=contact_id)
-    if contact is None:
-        raise HTTPException(status_code=404, detail="Contact not found")
-    return contact
 
-@router.put("/{contact_id}", response_model=Contact)
-def update_contact_by_id(
-    contact_id: int,
-    contact_in: ContactUpdate,
+@router.put("/{contact_id}", response_model=schemas.Contact)
+def update_contact(
+    data: schemas.ContactUpdate,
+    contact: models.Contact = Depends(get_own_contact),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> Any:
-    """
-    Update a contact.
-    """
-    contact = get_contact_by_id(db, contact_id=contact_id)
-    if contact is None:
-        raise HTTPException(status_code=404, detail="Contact not found")
-    contact = update_contact(db, db_obj=contact, obj_in=contact_in)
-    return contact
+):
+    return crud.contact.update(db, contact, data.model_dump(exclude_unset=True))
 
-@router.get("/{contact_id}/messages", response_model=List[Message])
-def read_contact_messages(
-    contact_id: int,
-    db: Session = Depends(get_db),
-    skip: int = 0,
-    limit: int = 100,
-    current_user: User = Depends(get_current_user),
-) -> Any:
-    """
-    Retrieve all messages for a specific contact.
-    """
-    contact = get_contact_by_id(db, contact_id=contact_id)
-    if contact is None:
-        raise HTTPException(status_code=404, detail="Contact not found")
-    
-    messages = get_contact_messages(db, contact_id=contact_id, skip=skip, limit=limit)
-    return messages
 
-@router.get("/{contact_id}/with-messages", response_model=ContactWithMessages)
+@router.get("/{contact_id}/with-messages", response_model=schemas.ContactWithMessages)
 def read_contact_with_messages(
-    contact_id: int,
+    limit: int = Query(100, ge=1, le=200),
+    contact: models.Contact = Depends(get_own_contact),
     db: Session = Depends(get_db),
-    skip: int = 0,
-    limit: int = 100,
-    current_user: User = Depends(get_current_user),
-) -> Any:
-    """
-    Retrieve a contact with its messages.
-    """
-    contact = get_contact_by_id(db, contact_id=contact_id)
-    if contact is None:
-        raise HTTPException(status_code=404, detail="Contact not found")
-    
-    messages = get_contact_messages(db, contact_id=contact_id, skip=skip, limit=limit)
-    
-    # Convert database model to Pydantic schema
-    from app.schemas.contact import ContactWithMessages
-    result = ContactWithMessages.from_orm(contact)
-    result.messages = messages
-    
-    return result 
+):
+    rows, _ = crud.message.page(db, contact.user_id, 0, limit, contact_id=contact.id)
+    return {**schemas.Contact.model_validate(contact).model_dump(), "messages": rows}
